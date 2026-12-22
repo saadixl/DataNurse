@@ -1,29 +1,15 @@
 import { numericFields, getFieldValue } from '../definitions'
 
 export const DEFINITION_COLORS = ['#f59e0b', '#38bdf8', '#a78bfa', '#2dd4bf', '#4ade80', '#facc15']
-export const OVER_TARGET_COLOR = '#f87171'
+// Follows the definition's own colour when a type has more than one number.
+const EXTRA_SERIES_COLORS = ['#d97706', '#0d9f8a']
 
 export function fieldColor(definition, index) {
-  if (index === 0) return definition.chartColor || definition.color || 'var(--accent)'
-  return DEFINITION_COLORS[(index - 1) % DEFINITION_COLORS.length]
+  if (index === 0) return definition.chartColor || definition.color || 'var(--ink)'
+  return EXTRA_SERIES_COLORS[(index - 1) % EXTRA_SERIES_COLORS.length]
 }
 
-/* ---------- Shared field rendering ---------- */
-
-export const chartTooltipStyle = {
-  backgroundColor: 'rgba(14, 16, 22, 0.92)',
-  border: '1px solid rgba(255, 255, 255, 0.13)',
-  borderRadius: '12px',
-  boxShadow: '0 24px 60px -18px rgba(0, 0, 0, 0.8)',
-  backdropFilter: 'blur(12px)',
-  fontSize: '12px',
-  color: '#f4f5f8',
-}
-export const chartTooltipLabelStyle = { color: '#a6abb8', marginBottom: 4 }
-export const chartTooltipItemStyle = { padding: '1px 0' }
-
-// Windows offered by the average range picker on a definition's page.
-// Infinity means all readings.
+// Monday of the week a timestamp falls in.
 export function weekStart(ts) {
   const d = new Date(ts)
   d.setHours(0, 0, 0, 0)
@@ -31,10 +17,9 @@ export function weekStart(ts) {
   return d
 }
 
-// Charting more than this many days switches from daily to weekly bars.
+// Charting more than this many days switches from daily to weekly points.
 export const WEEKLY_AFTER_DAYS = 45
 
-// Average, low, high and share in target for one field over some readings.
 export function collectDailyValues(byDay, definition, readings, prefix) {
   readings.forEach(r => {
     const day = new Date(r.timestamp).toDateString()
@@ -47,6 +32,3 @@ export function collectDailyValues(byDay, definition, readings, prefix) {
     })
   })
 }
-
-// The host definition as bars against a correlated one as a line, on twin axes
-// so the two scales stay readable.

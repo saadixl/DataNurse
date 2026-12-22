@@ -7,14 +7,14 @@ import { AVERAGE_RANGES, rangeLabel, defaultAverageRange, loadAverageRange, save
 
 function AverageRangePicker({ value, onChange, options }) {
   return (
-    <div className="tabs range-picker" role="radiogroup" aria-label="Time range">
+    <div className="segmented" role="radiogroup" aria-label="Time range">
       {options.map(days => (
         <button
           key={days}
           type="button"
           role="radio"
           aria-checked={value === days}
-          className={`tab ${value === days ? 'active' : ''}`}
+          className={value === days ? 'active' : ''}
           onClick={() => onChange(days)}
         >
           {rangeLabel(days)}
@@ -93,6 +93,7 @@ export function StatCards({ definitions, readingsByDefinition, rangeDays }) {
           const inTarget = target && values.length ? values.filter(v => meetsTarget(v, target)).length / values.length : null
           return {
             id: `${definition.id}:${field.key}`,
+            color: definition.color,
             field,
             days,
             avg,
@@ -114,42 +115,56 @@ export function StatCards({ definitions, readingsByDefinition, rangeDays }) {
     <div className="stat-cards">
       {cards.map(c => (
         <div className={`stat-card ${c.missed ? 'stat-over' : ''}`} key={c.id}>
-          <div className="stat-label">Avg {c.field.label}</div>
-          <div className="stat-value">
-            {c.avg !== null ? <>{c.avg} {c.field.unit && <span className="stat-unit">{c.field.unit}</span>}</> : '—'}
+          <div className="stat-label">
+            <span className="dot" style={{ background: c.color || 'var(--ink)' }} />
+            {c.field.label}
           </div>
-          {c.delta !== null && <TrendLine delta={c.delta} days={c.days} unit={c.field.unit} target={c.target} />}
-          <div className="stat-sub">{c.days === Infinity ? 'All-time' : `${c.days}-day`} avg · {c.count} {c.count === 1 ? 'reading' : 'readings'}</div>
-          {c.min !== null && c.count > 1 && (
-            <div className="stat-range">
-              <span>Low <b>{+c.min.toFixed(1)}</b></span>
-              <span>High <b>{+c.max.toFixed(1)}</b></span>
-            </div>
-          )}
-          {c.target && (
-            <div className="stat-target">
-              Target {c.target.symbol} {c.target.value}
-              {c.inTarget !== null && <> · <b className={c.inTarget >= 0.7 ? 'in-target-good' : 'in-target-low'}>{Math.round(c.inTarget * 100)}%</b> in target</>}
-            </div>
-          )}
+          <div className="stat-value">
+            {c.avg !== null ? <>{(c.avg >= 1000 ? Math.round(c.avg) : c.avg).toLocaleString('en-US')} {c.field.unit && <span className="stat-unit">{c.field.unit}</span>}</> : '—'}
+          </div>
+          <div className="stat-sub">{c.days === Infinity ? 'All-time' : `${c.days}-day`} average</div>
+          {c.delta !== null && <TrendLine delta={c.delta} days={c.days} target={c.target} />}
+          {c.avg !== null && c.count > 1 && <RangeTrack low={c.min} high={c.max} avg={c.avg} target={c.target} />}
+          <div className="stat-foot">
+            {c.inTarget !== null
+              ? <><b>{Math.round(c.inTarget * 100)}%</b> in target ({c.target.symbol} {c.target.value.toLocaleString('en-US')})</>
+              : <>{c.count} {c.count === 1 ? 'reading' : 'readings'}</>}
+          </div>
         </div>
       ))}
     </div>
   )
 }
 
-// Monday of the week a timestamp falls in, as a local date string.
-function TrendLine({ delta, days, unit, target }) {
-  const flat = Math.abs(delta) < 0.05
-  const better = target ? (target.direction === 'max' ? delta < 0 : delta > 0) : null
-  const tone = flat || better === null ? 'trend-flat' : better ? 'trend-good' : 'trend-bad'
+// Where the average sits between the lowest and highest reading, and where the
+// target falls against that spread.
+function RangeTrack({ low, high, avg, target }) {
+  const from = Math.min(low, target ? target.value : low)
+  const span = Math.max(high, target ? target.value : high) - from || 1
+  const at = (v) => `${((v - from) / span) * 100}%`
+  const round = (v) => (+v.toFixed(1)).toLocaleString('en-US')
   return (
-    <div className={`stat-trend ${tone}`}>
-      {flat ? '→ no change' : <>{delta > 0 ? '▲' : '▼'} {Math.abs(delta)}{unit ? ` ${unit}` : ''}</>}
-      <span className="stat-trend-vs"> vs previous {days} days</span>
+    <div className="range-track" title={`Low ${round(low)}, average ${round(avg)}, high ${round(high)}${target ? `, target ${target.symbol} ${target.value}` : ''}`}>
+      <div className="range-line">
+        <span className="range-band" style={{ left: at(low), width: `${((high - low) / span) * 100}%` }} />
+        {target && <span className="range-target" style={{ left: at(target.value) }} />}
+        <span className="range-avg" style={{ left: at(avg) }} />
+      </div>
+      <div className="range-ends"><span>Low {round(low)}</span><span>High {round(high)}</span></div>
     </div>
   )
 }
 
-// rangeDays limits the chart to that window (Infinity = all readings);
-// without it the chart shows the last 14 days that have readings.
+// Change against the previous window of the same length. With a target, the
+// direction that moves towards it is shown as good.
+function TrendLine({ delta, days, target }) {
+  const flat = Math.abs(delta) < 0.05
+  const better = target ? (target.direction === 'max' ? delta < 0 : delta > 0) : null
+  const tone = flat || better === null ? 'trend-flat' : better ? 'trend-good' : 'trend-bad'
+  return (
+    <div className={`stat-trend ${tone}`} title={`Compared with the previous ${days} days`}>
+      {flat ? 'No change' : <>{delta > 0 ? '↑' : '↓'} {Math.abs(delta).toLocaleString('en-US')}</>}
+      <span className="stat-trend-vs"> vs prior {days} days</span>
+    </div>
+  )
+}

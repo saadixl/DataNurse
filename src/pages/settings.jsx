@@ -36,7 +36,7 @@ export function DataSettings({ onDeleteData, onSeedData, onExport, readingCount 
                   <div className="danger-label">Load sample data</div>
                   <div className="danger-desc">Generate a month of readings across four types, plus three medications with dose history.</div>
                 </div>
-                <button className="btn-danger-outline btn-neutral-outline" onClick={onSeedData}>Load Sample Data</button>
+                <button className="btn-danger-outline btn-neutral-outline" onClick={onSeedData}>Load sample data</button>
               </div>
             </div>
             <div className="card">
@@ -48,12 +48,12 @@ export function DataSettings({ onDeleteData, onSeedData, onExport, readingCount 
                 {confirmDelete ? (
                   <div className="confirm-group">
                     <button className="btn-danger" onClick={handleDelete} disabled={deleting}>
-                      {deleting ? 'Deleting...' : 'Confirm Delete'}
+                      {deleting ? 'Deleting…' : 'Confirm delete'}
                     </button>
                     <button className="btn-cancel" onClick={() => setConfirmDelete(false)}>Cancel</button>
                   </div>
                 ) : (
-                  <button className="btn-danger-outline" onClick={handleDelete}>Delete Data</button>
+                  <button className="btn-danger-outline" onClick={handleDelete}>Delete data</button>
                 )}
               </div>
             </div>
@@ -90,11 +90,11 @@ export function AccountSettings({ user, onLogout }) {
                   <div className="danger-label">Sign out</div>
                   <div className="danger-desc">Sign out of your account on this device.</div>
                 </div>
-                <button className="btn-danger-outline" onClick={onLogout}>Sign Out</button>
+                <button className="btn-danger-outline" onClick={onLogout}>Sign out</button>
               </div>
             </div>
     </div>
   )
 }
 
-/* ---------- Chrome ---------- */
+

@@ -1,17 +1,17 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { logout, onAuthChange, subscribeReadings, addReading, updateReading, deleteReading, seedSampleData, deleteAllData, subscribeDefinitions, addDefinition, updateDefinition, deleteDefinition, subscribeGlobalDefinitions, getSeededDefinitionIds, seedUserDefinitions, subscribeMedications, addMedication, updateMedication, deleteMedication, subscribeMedicationLogs, setMedicationDose, clearMedicationDose } from './firebase'
 import { readingDefinitionId } from './definitions'
-import { slotLabel, dayKey, takenAtFor } from './medications'
+import { slotLabel, dayKey, takenAtFor, medicationDetail } from './medications'
 import { readingsToCsv, downloadText, exportFilename } from './exporting'
 import { loadReminderSettings, saveReminderSettings, useDoseReminders } from './reminders'
 import { ReadingForm, QuickAddModal, EditReadingModal } from './components/ReadingForms'
 import { ReadingsCard } from './components/ReadingsList'
 import { ReadingChart, CorrelationChart } from './components/LazyCharts'
-import { LoginScreen, SkeletonReadings, SkeletonStatCards, SkeletonChart, Toast, BrandMark, PageHeader, Sidebar } from './components/chrome'
-import { MenuIcon } from './components/icons'
+import { LoginScreen, SkeletonReadings, SkeletonStatCards, SkeletonChart, Toast, PageHeader, Sidebar, TopBar } from './components/chrome'
 import { SETTINGS_PAGES } from './components/settingsPages'
 import { DefinitionStats, StatCards } from './components/stats'
 import { useToast } from './hooks/useToast'
+import { usePage } from './hooks/usePage'
 import { ReadingTypesSettings } from './pages/ReadingTypesSettings'
 import { ReminderSettings, MedicationsSettings, MedicationPage, MedicationHomeCards } from './pages/medications'
 import { DataSettings, AccountSettings } from './pages/settings'
@@ -22,7 +22,7 @@ import './App.css'
 function App() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
-  const [page, setPage] = useState('all')
+  const [page, setPage] = usePage()
   const [readings, setReadings] = useState([])
   const [definitions, setDefinitions] = useState([])
   const [globalDefinitions, setGlobalDefinitions] = useState([])
@@ -31,7 +31,6 @@ function App() {
   const [definitionsLoaded, setDefinitionsLoaded] = useState(false)
   const [dataLoading, setDataLoading] = useState(true)
   const [editingReading, setEditingReading] = useState(null)
-  const [formCollapsed, setFormCollapsed] = useState(false)
   const { toasts, show: showToast, dismiss: dismissToast } = useToast()
   const [menuOpen, setMenuOpen] = useState(false)
   const seedingRef = useRef(false)
@@ -50,15 +49,16 @@ function App() {
       setMedications([])
       setMedicationLogs({})
       setDefinitionsLoaded(false)
-      setDataLoading(false)
+      setDataLoading(true)
       return
     }
     setDataLoading(true)
     seedingRef.current = false
-    const loaded = { readings: false, definitions: false }
+    // Wait for everything, so late arrivals don't push the page down.
+    const loaded = { readings: false, definitions: false, medications: false, logs: false }
     const settle = key => {
       loaded[key] = true
-      if (loaded.readings && loaded.definitions) setDataLoading(false)
+      if (Object.values(loaded).every(Boolean)) setDataLoading(false)
     }
     const unsub1 = subscribeReadings(user.uid, r => { setReadings(r); settle('readings') })
     const unsub2 = subscribeDefinitions(user.uid, d => {
@@ -67,8 +67,8 @@ function App() {
       settle('definitions')
     })
     const unsub3 = subscribeGlobalDefinitions(setGlobalDefinitions)
-    const unsub4 = subscribeMedications(user.uid, setMedications)
-    const unsub5 = subscribeMedicationLogs(user.uid, setMedicationLogs)
+    const unsub4 = subscribeMedications(user.uid, m => { setMedications(m); settle('medications') })
+    const unsub5 = subscribeMedicationLogs(user.uid, l => { setMedicationLogs(l); settle('logs') })
     return () => { unsub1(); unsub2(); unsub3(); unsub4(); unsub5() }
   }, [user])
 
@@ -158,32 +158,47 @@ function App() {
     return grouped
   }, [visibleReadings])
 
-  // A dashboard whose type was deleted or switched off falls back to All.
+  // A dashboard whose type was deleted or switched off, or an address that
+  // doesn't exist, falls back to Home.
   useEffect(() => {
-    if (page === 'all' || page.startsWith('settings:') || dataLoading) return
-    if (page.startsWith('med:')) {
-      const id = page.slice('med:'.length)
-      if (!medications.find(m => m.id === id)?.enabled) setPage('all')
+    if (page === 'all' || dataLoading) return
+    if (page.startsWith('settings:')) {
+      if (!SETTINGS_PAGES.some(p => p.id === page)) setPage('all', { replace: true })
       return
     }
-    if (!definitionById[page]?.enabled) setPage('all')
-  }, [page, definitionById, medications, dataLoading])
+    if (page.startsWith('med:')) {
+      const id = page.slice('med:'.length)
+      if (!medications.find(m => m.id === id)?.enabled) setPage('all', { replace: true })
+      return
+    }
+    if (!definitionById[page]?.enabled) setPage('all', { replace: true })
+  }, [page, definitionById, medications, dataLoading, setPage])
 
-  // Close the mobile drawer on Escape, and stop the page scrolling behind it.
+  const pageTitle = page === 'all'
+    ? null
+    : SETTINGS_PAGES.find(p => p.id === page)?.label
+      || definitionById[page]?.name
+      || medications.find(m => `med:${m.id}` === page)?.name
+  useEffect(() => {
+    document.title = user && pageTitle ? `${pageTitle} · DataNurse` : 'DataNurse'
+  }, [user, pageTitle])
+
+  // Close the mobile menu on Escape.
   useEffect(() => {
     if (!menuOpen) return
     const onKey = e => { if (e.key === 'Escape') setMenuOpen(false) }
     document.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
-    }
+    return () => document.removeEventListener('keydown', onKey)
   }, [menuOpen])
 
   function handleSelectPage(next) {
     setPage(next)
     setMenuOpen(false)
+  }
+
+  function openQuickAdd() {
+    setMenuOpen(false)
+    setQuickAddOpen(true)
   }
 
   async function handleAddReading(reading) {
@@ -318,6 +333,7 @@ function App() {
       {quickAddOpen && (
         <QuickAddModal
           definitions={enabledDefinitions}
+          initialId={activeDefinition?.id}
           onAdd={handleAddReading}
           onClose={() => setQuickAddOpen(false)}
         />
@@ -330,23 +346,13 @@ function App() {
           onClose={() => setEditingReading(null)}
         />
       )}
-      <header className="navbar">
-        <div className="navbar-inner">
-          <div className="navbar-left">
-            <button className="nav-menu-btn" onClick={() => setMenuOpen(true)} aria-label="Open navigation">
-              <MenuIcon />
-            </button>
-            <div className="navbar-brand" onClick={() => handleSelectPage('all')} style={{ cursor: 'pointer' }}>
-              <BrandMark />
-              <div className="brand-text">
-                <span className="brand-name">DataNurse</span>
-                <span className="brand-tagline">Health Monitoring System</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
-
+      <TopBar
+        menuOpen={menuOpen}
+        canAdd={enabledDefinitions.length > 0}
+        onSelect={handleSelectPage}
+        onAdd={openQuickAdd}
+        onMenu={() => setMenuOpen(true)}
+      />
       <div className="app-body">
         <Sidebar
           definitions={enabledDefinitions}
@@ -354,15 +360,22 @@ function App() {
           medicationLogs={medicationLogs}
           page={page}
           onSelect={handleSelectPage}
+          onAdd={openQuickAdd}
           counts={counts}
           total={visibleReadings.length}
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
         />
 
-        {settingsPage ? (
+        {dataLoading && page !== 'all' ? (
+          <main className="main-content main-content-stacked" aria-busy="true">
+            <div className="skeleton skeleton-title" />
+            <SkeletonStatCards />
+            <SkeletonChart />
+          </main>
+        ) : settingsPage ? (
           <main key={page} className="main-content main-content-single page-enter">
-            <PageHeader eyebrow="Settings" title={SETTINGS_PAGES.find(p => p.id === page)?.label || 'Settings'} />
+            <PageHeader title={SETTINGS_PAGES.find(p => p.id === page)?.label || 'Settings'} />
             {settingsPage === 'readings' && (
               <ReadingTypesSettings
                 definitions={definitions}
@@ -400,7 +413,7 @@ function App() {
           </main>
         ) : activeMedication ? (
           <main key={page} className="main-content main-content-stacked page-enter">
-            <PageHeader eyebrow="Medication" title={activeMedication.name} />
+            <PageHeader title={activeMedication.name} lead={medicationDetail(activeMedication)} />
             <MedicationPage
               medication={activeMedication}
               logs={medicationLogs}
@@ -412,7 +425,7 @@ function App() {
              the entry form alongside. */
           <main key={page} className="main-content page-enter">
             <div className="panel-left">
-              <PageHeader eyebrow="Reading" title={activeDefinition.name} color={activeDefinition.color} />
+              <PageHeader title={activeDefinition.name} color={activeDefinition.color} />
 
               {dataLoading ? (
                 <>
@@ -435,39 +448,16 @@ function App() {
             </div>
 
             <div className="panel-right">
-              <div className="form-collapse-container">
-                <button className="form-collapse-toggle" onClick={() => setFormCollapsed(c => !c)}>
-                  <span>{formCollapsed ? 'Show' : 'Hide'} {activeDefinition.name} Form</span>
-                  <span className={`collapse-chevron ${formCollapsed ? 'collapsed' : ''}`}>&#9650;</span>
-                </button>
-                {!formCollapsed && <ReadingForm definition={activeDefinition} onAdd={handleAddReading} />}
-              </div>
+              <ReadingForm definition={activeDefinition} onAdd={handleAddReading} />
             </div>
           </main>
         ) : (
           /* All Readings: full-width stats, a two-up chart grid, then the table. */
           <main key={page} className="main-content main-content-stacked page-enter">
-            {enabledMedications.length > 0 && (
-              <>
-                <PageHeader eyebrow="Today" title="Medications" />
-                <MedicationHomeCards
-                  medications={enabledMedications}
-                  logs={medicationLogs}
-                  onOpen={m => handleSelectPage(`med:${m.id}`)}
-                />
-              </>
-            )}
-
-            {enabledMedications.length === 0 && <PageHeader eyebrow="Overview" title="Your health" />}
-            <div className="section-row">
-              <h3 className="section-title">Readings</h3>
-              {enabledDefinitions.length > 0 && (
-                <button type="button" className="btn-add-reading" onClick={() => setQuickAddOpen(true)}>
-                  <span aria-hidden="true">+</span> Add reading
-                </button>
-              )}
-            </div>
-
+            <PageHeader
+              title="Today"
+              lead={new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+            />
             {dataLoading ? (
               <>
                 <SkeletonStatCards />
@@ -479,7 +469,20 @@ function App() {
               </>
             ) : (
               <>
+                {enabledMedications.length > 0 && (
+                  <>
+                    <h2 className="section-title">Medications</h2>
+                    <MedicationHomeCards
+                      medications={enabledMedications}
+                      logs={medicationLogs}
+                      onSelect={handleSelectPage}
+                      onToggleDose={handleToggleDose}
+                    />
+                  </>
+                )}
+                {definitionsWithReadings.length > 0 && <h2 className="section-title">Averages</h2>}
                 <StatCards definitions={definitionsWithReadings} readingsByDefinition={readingsByDefinition} />
+                {definitionsWithReadings.length > 0 && <h2 className="section-title">Trends</h2>}
                 <div className="chart-grid">
                   {definitionsWithReadings.map(d => (
                     <ReadingChart key={d.id} definition={d} readings={readingsByDefinition[d.id] || []} />
@@ -500,8 +503,8 @@ function App() {
                   onDelete={handleDeleteReading}
                   onEdit={setEditingReading}
                   emptyMessage={enabledDefinitions.length === 0
-                    ? 'No reading types are switched on. Add or enable one from Customize Readings.'
-                    : 'No readings yet. Pick a reading type from the sidebar, or load sample data from Data.'}
+                    ? 'No reading types are switched on. Add or enable one from Reading types.'
+                    : 'No readings yet. Add your first one, or load sample data from Data.'}
                 />
               </>
             )}

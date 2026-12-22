@@ -1,5 +1,8 @@
 import { useState, useMemo } from 'react'
-import { MAX_MEDICATION_EXTRAS, FREQUENCIES, MEAL_TIMINGS, slotsFor, slotLabel, mealLabel, frequencyLabel, dayKey, logKey, todayProgress, progressState, medicationStats, adherence, streak, adherenceCalendar, parseDayKey } from '../medications'
+import { MAX_MEDICATION_EXTRAS, FREQUENCIES, MEAL_TIMINGS, slotsFor, slotLabel, mealLabel, frequencyLabel, dayKey, logKey, todayProgress, medicationStats, adherence, streak, adherenceCalendar, parseDayKey } from '../medications'
+import { useSubviewScroll } from '../hooks/useScroll'
+import { CheckIcon, PlusIcon, TrashIcon } from '../components/icons'
+import { PageLink } from '../components/PageLink'
 import { DEFAULT_REMINDER_TIMES, remindersSupported } from '../reminders'
 import { formatTime, formatDayKey, toLocalDatetime, nowLocal } from '../utils/format'
 
@@ -52,7 +55,7 @@ function MedicationForm({ medication, medications, onSubmit, onCancel }) {
 
   return (
     <form className="card" onSubmit={handleSubmit}>
-      <div className="card-title">{editing ? `Edit ${medication.name}` : 'New Medication'}</div>
+      <div className="card-title">{editing ? `Edit ${medication.name}` : 'New medication'}</div>
       <div className="form-row">
         <div className="form-group">
           <label>Name</label>
@@ -125,7 +128,7 @@ function MedicationForm({ medication, medications, onSubmit, onCancel }) {
       <div className="modal-actions">
         <button type="button" className="btn-cancel" onClick={onCancel}>Cancel</button>
         <button type="submit" className="btn btn-primary" disabled={saving}>
-          {saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Medication'}
+          {saving ? 'Saving…' : editing ? 'Save changes' : 'Add medication'}
         </button>
       </div>
     </form>
@@ -193,6 +196,7 @@ export function MedicationsSettings({ medications, onCreate, onUpdate, onDelete,
 
   const editing = medications.find(m => m.id === mode)
   const formOpen = mode === 'add' || !!editing
+  useSubviewScroll(formOpen)
 
   async function handleSubmit(payload) {
     if (editing) {
@@ -232,7 +236,6 @@ export function MedicationsSettings({ medications, onCreate, onUpdate, onDelete,
                       <input type="checkbox" checked={m.enabled} onChange={e => onToggle(m, e.target.checked)} />
                       <span className="toggle-slider" />
                     </label>
-                    <span className="dot" style={{ background: 'var(--accent-hover)' }} />
                     <span className="definition-name">{m.name}</span>
                     <span className="definition-fields">
                       {[m.dose, frequencyLabel(m.frequency), mealLabel(m.timing)].filter(Boolean).join(' · ')}
@@ -245,7 +248,7 @@ export function MedicationsSettings({ medications, onCreate, onUpdate, onDelete,
                     ) : (
                       <span className="definition-actions">
                         <button className="btn-cancel btn-tiny" onClick={() => setMode(m.id)}>Edit</button>
-                        <button className="delete-btn" onClick={() => setPendingDelete(m.id)} aria-label={`Delete ${m.name}`}>&times;</button>
+                        <button className="icon-btn icon-danger" onClick={() => setPendingDelete(m.id)} aria-label={`Delete ${m.name}`}><TrashIcon /></button>
                       </span>
                     )}
                   </div>
@@ -258,7 +261,7 @@ export function MedicationsSettings({ medications, onCreate, onUpdate, onDelete,
               )}
             </div>
           )}
-          <button className="btn btn-primary" onClick={() => setMode('add')}>+ Add Medication</button>
+          <button className="btn btn-primary" onClick={() => setMode('add')}>Add medication</button>
         </>
       )}
     </div>
@@ -281,10 +284,9 @@ function AdherenceCard({ label, result }) {
 
 export function MedicationPage({ medication, logs, onToggleDose }) {
   const today = dayKey()
-  // The day the dose buttons are for: today, or a past day picked on the calendar.
+  // A past day picked on the calendar, to log or fix its doses.
   const [selectedDay, setSelectedDay] = useState(today)
   const day = today
-  const slots = slotsFor(medication.frequency)
   const stats = medicationStats(medication.id, logs)
   const week = adherence(medication, logs, 7, day)
   const month = adherence(medication, logs, 30, day)
@@ -296,11 +298,23 @@ export function MedicationPage({ medication, logs, onToggleDose }) {
     .map(([key, log]) => ({ key, ...log }))
     .sort((a, b) => String(b.takenAt).localeCompare(String(a.takenAt))), [logs, medication.id])
 
-  const detail = [medication.genericName, medication.dose, frequencyLabel(medication.frequency), mealLabel(medication.timing)]
-    .filter(Boolean).join(' · ')
+  const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE)
 
   return (
     <>
+      <div className="card">
+        <h2 className="card-title">Today&apos;s doses</h2>
+        <DoseButtons medication={medication} logs={logs} day={today} onToggleDose={onToggleDose} />
+        {medication.notes && <p className="builder-hint med-notes">{medication.notes}</p>}
+        {medication.extras?.length > 0 && (
+          <dl className="med-extras">
+            {medication.extras.map(x => (
+              <div key={x.label}><dt>{x.label}</dt><dd>{x.value}</dd></div>
+            ))}
+          </dl>
+        )}
+      </div>
+
       <div className="stat-cards">
         <AdherenceCard label="Last 7 days" result={week} />
         <AdherenceCard label="Last 30 days" result={month} />
@@ -316,105 +330,72 @@ export function MedicationPage({ medication, logs, onToggleDose }) {
         </div>
       </div>
 
-      <div className="card adherence-calendar-card">
-        <div className="card-title">Last 5 weeks</div>
-        <div className="adherence-calendar" role="grid" aria-label="Doses taken per day">
-          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i} className="cal-head">{d}</span>)}
-          {calendar.map(cell => (
-            <button
-              type="button"
-              key={cell.day}
-              className={`cal-day cal-${cell.state}${cell.day === day ? ' cal-today' : ''}${cell.day === selectedDay ? ' cal-selected' : ''}`}
-              title={`${formatDayKey(cell.day)}: ${cell.state === 'future' || cell.state === 'before' ? '—' : `${cell.taken}/${cell.total} doses`}`}
-              disabled={cell.state === 'future'}
-              onClick={() => setSelectedDay(cell.day)}
-              aria-pressed={cell.day === selectedDay}
-            >
-              {parseDayKey(cell.day).getDate()}
-            </button>
-          ))}
-        </div>
-        <p className="builder-hint cal-hint">Tap a day to log or fix its doses.</p>
-        <div className="cal-legend">
-          <span><i className="cal-dot cal-complete" /> All doses</span>
-          <span><i className="cal-dot cal-partial" /> Some</span>
-          <span><i className="cal-dot cal-none" /> Missed</span>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-title">
-          <span className="dot" style={{ background: 'var(--accent-hover)' }} />
-          {selectedDay === today
-            ? <>Have you taken today&apos;s {medication.name}?</>
-            : <>{medication.name} on {formatDayKey(selectedDay)}</>}
-          {selectedDay !== today && (
-            <button type="button" className="btn-chip card-title-action" onClick={() => setSelectedDay(today)}>
-              Back to today
-            </button>
+      <div className="med-columns">
+        <div className="card">
+          <h2 className="card-title">Last 5 weeks</h2>
+          <div className="adherence-calendar" role="group" aria-label="Doses taken per day">
+            {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i} className="cal-head">{d}</span>)}
+            {calendar.map(cell => {
+              const detail = `${formatDayKey(cell.day)}: ${cell.state === 'future' || cell.state === 'before' ? '—' : `${cell.taken}/${cell.total} doses`}`
+              return (
+                <button
+                  type="button"
+                  key={cell.day}
+                  className={`cal-day cal-${cell.state}${cell.day === day ? ' cal-today' : ''}${cell.day === selectedDay ? ' cal-selected' : ''}`}
+                  title={detail}
+                  aria-label={detail}
+                  disabled={cell.state === 'future'}
+                  onClick={() => setSelectedDay(cell.day)}
+                  aria-pressed={cell.day === selectedDay}
+                >
+                  {parseDayKey(cell.day).getDate()}
+                </button>
+              )
+            })}
+          </div>
+          <div className="cal-legend">
+            <span><i className="cal-dot cal-complete" /> All doses</span>
+            <span><i className="cal-dot cal-partial" /> Some</span>
+            <span><i className="cal-dot cal-none" /> Missed</span>
+          </div>
+          {selectedDay === today ? (
+            <p className="builder-hint cal-hint">Select a day to log or fix its doses.</p>
+          ) : (
+            <div className="cal-day-detail">
+              <h3>{formatDayKey(selectedDay)}</h3>
+              <DoseButtons medication={medication} logs={logs} day={selectedDay} onToggleDose={onToggleDose} />
+            </div>
           )}
         </div>
-        {detail && <p className="builder-hint med-detail">{detail}</p>}
-        <div className="dose-buttons">
-          {slots.map(slot => {
-            const log = logs[logKey(medication.id, selectedDay, slot.key)]
-            return (
-              <button
-                key={slot.key}
-                type="button"
-                className={`dose-btn ${log ? 'dose-taken' : ''}`}
-                onClick={() => onToggleDose(medication, selectedDay, slot.key, !!log)}
-              >
-                <span className="dose-check">{log ? '✓' : '+'}</span>
-                <span className="dose-name">{slot.label}</span>
-                <span className="dose-time">{log ? `Taken ${formatTime(log.takenAt)}` : 'Not taken'}</span>
-              </button>
-            )
-          })}
-        </div>
-        {medication.notes && <p className="builder-hint">{medication.notes}</p>}
-        {medication.extras?.length > 0 && (
-          <div className="med-extras">
-            {medication.extras.map(x => (
-              <span className="med-extra" key={x.label}>
-                <span className="med-extra-label">{x.label}</span> {x.value}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
 
-      <div className="readings-card">
-        <div className="readings-header">
-          <h3>Dose history</h3>
-          <span className="readings-count">{history.length} doses</span>
-        </div>
-        <div className="readings-list">
+        <div className="card">
+          <div className="readings-header">
+            <h2>Dose history</h2>
+            <span className="readings-count">{history.length} {history.length === 1 ? 'dose' : 'doses'}</span>
+          </div>
           {history.length === 0 ? (
             <div className="empty-state"><p>No doses logged yet. Tick one above once you take it.</p></div>
-          ) : (
-            <>
-              <div className="dose-history-row dose-history-head">
-                <span>Slot</span>
-                <span>Day</span>
-                <span>Taken at</span>
-                <span />
-              </div>
-              {history.map(entry => (
-                <div className="dose-history-row" key={entry.key}>
-                  <span className="compact-tag tag-dose">{slotLabel(entry.slot)}</span>
-                  <span className="dose-day">{formatDayKey(entry.day)}</span>
-                  <span className="compact-date">{formatTime(entry.takenAt)}</span>
-                  <button
-                    className="delete-btn"
-                    onClick={() => onToggleDose(medication, entry.day, entry.slot, true)}
-                    aria-label="Remove dose"
-                  >
-                    &times;
-                  </button>
-                </div>
-              ))}
-            </>
+          ) : history.slice(0, historyLimit).map(entry => (
+            <div className="dose-history-row" key={entry.key}>
+              <span className="dose-day">{formatDayKey(entry.day)}</span>
+              <span>{slotLabel(entry.slot)}</span>
+              <span className="reading-date">{formatTime(entry.takenAt)}</span>
+              <button
+                type="button"
+                className="icon-btn icon-danger"
+                onClick={() => onToggleDose(medication, entry.day, entry.slot, true)}
+                aria-label={`Remove ${slotLabel(entry.slot)} dose on ${formatDayKey(entry.day)}`}
+              >
+                <TrashIcon />
+              </button>
+            </div>
+          ))}
+          {history.length > historyLimit && (
+            <div className="readings-more">
+              <button type="button" className="btn-chip" onClick={() => setHistoryLimit(n => n + HISTORY_PAGE)}>
+                Show more ({history.length - historyLimit} left)
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -422,30 +403,26 @@ export function MedicationPage({ medication, logs, onToggleDose }) {
   )
 }
 
-// Home summary: one card per medication showing how today is going.
-export function MedicationHomeCards({ medications, logs, onOpen }) {
-  const day = dayKey()
-  if (medications.length === 0) return null
+const HISTORY_PAGE = 12
 
+// One button per scheduled dose of a day; pressing it logs or clears the dose.
+function DoseButtons({ medication, logs, day, onToggleDose, compact }) {
   return (
-    <div className="med-cards">
-      {medications.map(m => {
-        const progress = todayProgress(m, logs, day)
-        const state = progressState(progress)
+    <div className={`dose-buttons ${compact ? 'dose-compact' : ''}`}>
+      {slotsFor(medication.frequency).map(slot => {
+        const log = logs[logKey(medication.id, day, slot.key)]
         return (
-          <button key={m.id} type="button" className={`med-card med-${state}`} onClick={() => onOpen(m)}>
-            <div className="med-card-top">
-              <span className="med-card-name">{m.name}</span>
-              <span className="med-card-pill">{progress.taken}/{progress.total}</span>
-            </div>
-            <div className="med-card-dose">{[m.dose, frequencyLabel(m.frequency)].filter(Boolean).join(' · ')}</div>
-            <div className="med-card-status">
-              {state === 'complete'
-                ? 'All doses taken today'
-                : state === 'none'
-                  ? 'No doses taken today'
-                  : `${progress.total - progress.taken} dose${progress.total - progress.taken === 1 ? '' : 's'} still due`}
-            </div>
+          <button
+            key={slot.key}
+            type="button"
+            className={`dose-btn ${log ? 'dose-taken' : ''}`}
+            aria-pressed={!!log}
+            aria-label={`${medication.name}, ${slot.label} dose`}
+            onClick={() => onToggleDose(medication, day, slot.key, !!log)}
+          >
+            <span className="dose-check">{log ? <CheckIcon /> : <PlusIcon size={14} />}</span>
+            <span className="dose-name">{slot.label}</span>
+            {!compact && <span className="dose-time">{log ? `Taken ${formatTime(log.takenAt)}` : 'Not taken'}</span>}
           </button>
         )
       })}
@@ -453,4 +430,26 @@ export function MedicationHomeCards({ medications, logs, onOpen }) {
   )
 }
 
-/* ---------- Settings ---------- */
+// Home summary: today's doses for each medication, ready to tick off.
+export function MedicationHomeCards({ medications, logs, onSelect, onToggleDose }) {
+  const day = dayKey()
+  if (medications.length === 0) return null
+
+  return (
+    <div className="med-cards">
+      {medications.map(m => {
+        const { taken, total } = todayProgress(m, logs, day)
+        return (
+          <div key={m.id} className="med-card">
+            <PageLink page={`med:${m.id}`} onSelect={onSelect} className="med-card-open">
+              <span className="med-card-name">{m.name}</span>
+              <span className="med-card-dose">{[m.dose, mealLabel(m.timing)].filter(Boolean).join(' · ')}</span>
+              <span className={`med-card-status ${taken >= total ? 'done' : ''}`}>{taken >= total ? 'Done' : `${total - taken} due`}</span>
+            </PageLink>
+            <DoseButtons compact medication={m} logs={logs} day={day} onToggleDose={onToggleDose} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}

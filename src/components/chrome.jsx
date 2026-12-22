@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
 import { loginWithGoogle, consumeRedirectError } from '../firebase'
 import { dayKey, todayProgress, progressState } from '../medications'
-import { HomeIcon } from './icons'
+import { HomeIcon, MenuIcon, PlusIcon, CloseIcon } from './icons'
+import { PageLink } from './PageLink'
+import { useScrollLock } from '../hooks/useScroll'
 import { SETTINGS_PAGES } from './settingsPages'
 
 export function LoginScreen() {
@@ -31,10 +33,12 @@ export function LoginScreen() {
 
   return (
     <div className="login-screen">
+      <svg className="login-trace" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <path d="M0 170h330l30-40 28 40h60l26 20 34-170 40 250 32-100h70l36-54 40 54h474" />
+      </svg>
       <div className="login-card">
-        <span className="login-logo"><BrandMark size={60} /></span>
-        <p className="eyebrow eyebrow-accent">Your health, in numbers</p>
-        <h1>DataNurse</h1>
+        <div className="login-brand"><BrandMark size={36} /> DataNurse</div>
+        <h1>Know your numbers.</h1>
         <p>Track readings and medications, and see how they trend over time.</p>
         <button className="btn btn-google" onClick={handleLogin} disabled={loading}>
           <svg viewBox="0 0 24 24" width="20" height="20">
@@ -53,29 +57,9 @@ export function LoginScreen() {
 
 export function SkeletonReadings() {
   return (
-    <div className="readings-card">
-      <div className="readings-header">
-        <div className="skeleton skeleton-text" style={{ width: 120 }} />
-        <div className="skeleton skeleton-text" style={{ width: 60 }} />
-      </div>
-      <div className="readings-list">
-        {[1, 2, 3, 4, 5].map(i => (
-          <div key={i} className="reading-item">
-            <div className="reading-row">
-              <div className="reading-content">
-                <div className="reading-values">
-                  <div className="skeleton skeleton-text" style={{ width: 100, height: 20 }} />
-                  <div className="skeleton skeleton-text" style={{ width: 60, height: 12, marginTop: 4 }} />
-                </div>
-                <div className="reading-meta">
-                  <div className="skeleton skeleton-text" style={{ width: 70, height: 12 }} />
-                  <div className="skeleton skeleton-text" style={{ width: 40, height: 12 }} />
-                </div>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+    <div className="card">
+      <div className="skeleton skeleton-text" style={{ width: 120, marginBottom: 20 }} />
+      {[1, 2, 3, 4, 5].map(i => <div key={i} className="skeleton skeleton-row" />)}
     </div>
   )
 }
@@ -127,92 +111,126 @@ export function Toast({ toasts, onDismiss }) {
   )
 }
 
-// A toast with an action (e.g. Undo) stays longer, so there's time to use it.
 export function BrandMark({ size = 32 }) {
   return (
     <span className="brand-mark" style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox="0 0 24 24" width={size * 0.58} height={size * 0.58}>
-        <path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" opacity="0.35" />
-        <path d="M3 14h4l2.5-5 4 8 2.5-5H21" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <svg viewBox="0 0 24 24" width={size * 0.66} height={size * 0.66}>
+        <path d="M2.5 13.5h4.2l2.6-6.5 4.6 11 2.6-4.5h5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </span>
   )
 }
 
-export function PageHeader({ eyebrow, title, color, lead }) {
+export function PageHeader({ title, color, lead }) {
   return (
     <header className="page-header">
-      {eyebrow && (
-        <p className="eyebrow" style={color ? { '--eyebrow-color': color } : undefined}>
-          {eyebrow}
-        </p>
-      )}
-      <h2 className="page-title">{title}</h2>
+      <h1 className="page-title">
+        {color && <span className="dot" style={{ background: color }} />}
+        {title}
+      </h1>
       {lead && <p className="page-lead">{lead}</p>}
     </header>
   )
 }
 
-export function Sidebar({ definitions, medications, medicationLogs, page, onSelect, counts, total, open, onClose }) {
+function NavItem({ active, page, onSelect, children }) {
+  return (
+    <PageLink page={page} onSelect={onSelect} className={`sidebar-item ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined}>
+      {children}
+    </PageLink>
+  )
+}
+
+// A fixed column on wide screens; on small ones it slides in from the header's menu button.
+export function Sidebar({ definitions, medications, medicationLogs, page, onSelect, onAdd, counts, total, open, onClose }) {
   const day = dayKey()
+  useScrollLock(open)
+
   return (
     <>
-    {open && <div className="sidebar-backdrop" onClick={onClose} />}
-    <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
-      <button className="sidebar-close" onClick={onClose} aria-label="Close navigation">&times;</button>
-      <div className="sidebar-section">
-        <button className={`sidebar-item ${page === 'all' ? 'active' : ''}`} onClick={() => onSelect('all')}>
-          <HomeIcon />
-          <span className="sidebar-item-name">Home</span>
-          <span className="sidebar-count">{total}</span>
-        </button>
-      </div>
+      {open && <div className="sidebar-backdrop" onClick={onClose} />}
+      <nav className={`sidebar ${open ? 'sidebar-open' : ''}`} aria-label="Main">
+        <div className="sidebar-top">
+          <PageLink page="all" onSelect={onSelect} className="brand">
+            <BrandMark /> DataNurse
+          </PageLink>
+          <button type="button" className="icon-btn sidebar-close" onClick={onClose} aria-label="Close menu"><CloseIcon /></button>
+        </div>
 
-      {definitions.length > 0 && (
+        {definitions.length > 0 && (
+          <button type="button" className="btn btn-primary sidebar-add" onClick={onAdd}>
+            <PlusIcon size={16} /> Add reading
+          </button>
+        )}
+
         <div className="sidebar-section">
-          <div className="sidebar-label">Readings</div>
-          {definitions.map(d => (
-            <button key={d.id} className={`sidebar-item ${page === d.id ? 'active' : ''}`} onClick={() => onSelect(d.id)}>
-              <span className="dot sidebar-dot" style={{ background: d.color || 'var(--accent)' }} />
-              <span className="sidebar-item-name">{d.name}</span>
-              <span className="sidebar-count">{counts[d.id] || 0}</span>
-            </button>
+          <NavItem active={page === 'all'} page="all" onSelect={onSelect}>
+            <HomeIcon />
+            <span className="sidebar-item-name">Home</span>
+            <span className="sidebar-count">{total}</span>
+          </NavItem>
+        </div>
+
+        {definitions.length > 0 && (
+          <div className="sidebar-section">
+            <div className="sidebar-label">Readings</div>
+            {definitions.map(d => (
+              <NavItem key={d.id} active={page === d.id} page={d.id} onSelect={onSelect}>
+                <span className="dot sidebar-dot" style={{ background: d.color || 'var(--ink)' }} />
+                <span className="sidebar-item-name">{d.name}</span>
+                <span className="sidebar-count">{counts[d.id] || 0}</span>
+              </NavItem>
+            ))}
+          </div>
+        )}
+
+        {medications.length > 0 && (
+          <div className="sidebar-section">
+            <div className="sidebar-label">Medications</div>
+            {medications.map(m => {
+              const progress = todayProgress(m, medicationLogs, day)
+              return (
+                <NavItem key={m.id} active={page === `med:${m.id}`} page={`med:${m.id}`} onSelect={onSelect}>
+                  <span className={`dose-pips pips-${progressState(progress)}`} aria-hidden="true">
+                    {progress.slots.map((slot, i) => <i key={slot.key} className={i < progress.taken ? 'on' : ''} />)}
+                  </span>
+                  <span className="sidebar-item-name">{m.name}</span>
+                  <span className="sidebar-count">{progress.taken}/{progress.total}</span>
+                </NavItem>
+              )
+            })}
+          </div>
+        )}
+
+        <div className="sidebar-section sidebar-footer">
+          <div className="sidebar-label">Settings</div>
+          {SETTINGS_PAGES.map(({ id, label, Icon }) => (
+            <NavItem key={id} active={page === id} page={id} onSelect={onSelect}>
+              <Icon />
+              <span className="sidebar-item-name">{label}</span>
+            </NavItem>
           ))}
         </div>
-      )}
-
-      {medications.length > 0 && (
-        <div className="sidebar-section">
-          <div className="sidebar-label">Medications</div>
-          {medications.map(m => {
-            const progress = todayProgress(m, medicationLogs, day)
-            return (
-              <button
-                key={m.id}
-                className={`sidebar-item ${page === `med:${m.id}` ? 'active' : ''}`}
-                onClick={() => onSelect(`med:${m.id}`)}
-              >
-                <span className="dot sidebar-dot" style={{ background: 'var(--accent-hover)' }} />
-                <span className="sidebar-item-name">{m.name}</span>
-                <span className={`sidebar-count count-${progressState(progress)}`}>
-                  {progress.taken}/{progress.total}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      )}
-      <div className="sidebar-section sidebar-footer">
-        {SETTINGS_PAGES.map(({ id, label, Icon }) => (
-          <button key={id} className={`sidebar-item ${page === id ? 'active' : ''}`} onClick={() => onSelect(id)}>
-            <Icon />
-            <span className="sidebar-item-name">{label}</span>
-          </button>
-        ))}
-      </div>
-    </aside>
+      </nav>
     </>
   )
 }
 
-/* ---------- App ---------- */
+// Site header for screens too narrow for the sidebar.
+export function TopBar({ menuOpen, canAdd, onSelect, onAdd, onMenu }) {
+  return (
+    <header className="top-bar">
+      <button type="button" className="icon-btn" onClick={onMenu} aria-label="Open menu" aria-expanded={menuOpen}>
+        <MenuIcon />
+      </button>
+      <PageLink page="all" onSelect={onSelect} className="brand">
+        <BrandMark size={28} /> DataNurse
+      </PageLink>
+      {canAdd && (
+        <button type="button" className="btn btn-primary top-bar-add" onClick={onAdd}>
+          <PlusIcon size={16} /> Add reading
+        </button>
+      )}
+    </header>
+  )
+}

@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
+import { useSubviewScroll } from '../hooks/useScroll'
+import { TrashIcon } from '../components/icons'
 import { MAX_CUSTOM_FIELDS, FIELD_TYPES, TARGET_DIRECTIONS, DEFAULT_AVERAGE_DAYS, averageDays, targetFor, toFieldKey } from '../definitions'
 
 const blankBuilderField = () => ({
@@ -100,7 +102,7 @@ function DefinitionForm({ definition, definitions, onSubmit, onCancel }) {
 
   return (
     <form className="card" onSubmit={handleSubmit}>
-      <div className="card-title">{editing ? `Edit ${definition.name}` : 'New Reading Type'}</div>
+      <div className="card-title">{editing ? `Edit ${definition.name}` : 'New reading type'}</div>
       <div className="form-row">
         <div className="form-group full-width">
           <label>Name</label>
@@ -208,7 +210,7 @@ function DefinitionForm({ definition, definitions, onSubmit, onCancel }) {
       <div className="modal-actions">
         <button type="button" className="btn-cancel" onClick={onCancel}>Cancel</button>
         <button type="submit" className="btn btn-primary" disabled={saving}>
-          {saving ? 'Saving...' : editing ? 'Save Changes' : 'Create Reading Type'}
+          {saving ? 'Saving…' : editing ? 'Save changes' : 'Create reading type'}
         </button>
       </div>
     </form>
@@ -264,7 +266,7 @@ function CorrelationPicker({ definition, options, onChange }) {
           {options.map(o => (
             <label className="corr-option" key={o.id}>
               <input type="checkbox" checked={selected.includes(o.id)} onChange={() => toggle(o.id)} />
-              <span className="dot" style={{ background: o.color || 'var(--accent)' }} />
+              <span className="dot" style={{ background: o.color || 'var(--ink)' }} />
               {o.name}
             </label>
           ))}
@@ -280,6 +282,7 @@ export function ReadingTypesSettings({ definitions, counts, onCreate, onUpdate, 
 
   const editing = definitions.find(d => d.id === mode)
   const formOpen = mode === 'add' || !!editing
+  useSubviewScroll(formOpen)
 
   async function handleSubmit(payload) {
     if (editing) {
@@ -319,7 +322,7 @@ export function ReadingTypesSettings({ definitions, counts, onCreate, onUpdate, 
                       <input type="checkbox" checked={d.enabled} onChange={e => onToggle(d, e.target.checked)} />
                       <span className="toggle-slider" />
                     </label>
-                    <span className="dot" style={{ background: d.color || 'var(--accent)' }} />
+                    <span className="dot" style={{ background: d.color || 'var(--ink)' }} />
                     <span className="definition-name">{d.name}</span>
                     <span className="definition-fields">{(d.fields || []).map(f => f.label).join(' · ')}</span>
                     <CorrelationPicker
@@ -337,7 +340,7 @@ export function ReadingTypesSettings({ definitions, counts, onCreate, onUpdate, 
                     ) : (
                       <span className="definition-actions">
                         <button className="btn-cancel btn-tiny" onClick={() => setMode(d.id)}>Edit</button>
-                        <button className="delete-btn" onClick={() => setPendingDelete(d.id)} aria-label={`Delete ${d.name}`}>&times;</button>
+                        <button className="icon-btn" onClick={() => setPendingDelete(d.id)} aria-label={`Delete ${d.name}`}><TrashIcon /></button>
                       </span>
                     )}
                   </div>
@@ -351,7 +354,7 @@ export function ReadingTypesSettings({ definitions, counts, onCreate, onUpdate, 
             </div>
           )}
 
-          <button className="btn btn-primary" onClick={() => setMode('add')}>+ Add Reading Type</button>
+          <button className="btn btn-primary" onClick={() => setMode('add')}>Add reading type</button>
         </>
       )}
     </div>

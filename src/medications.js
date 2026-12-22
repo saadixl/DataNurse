@@ -52,6 +52,11 @@ export function frequencyLabel(frequency) {
   return FREQUENCIES.find(f => f.value === Number(frequency))?.label || `${frequency}× a day`
 }
 
+// One line describing a medication: generic name, dose, how often and when.
+export function medicationDetail(m) {
+  return [m.genericName, m.dose, frequencyLabel(m.frequency), mealLabel(m.timing)].filter(Boolean).join(' · ')
+}
+
 // Local calendar day, so a dose logged at 11pm belongs to that day.
 export function dayKey(date = new Date()) {
   const d = new Date(date)

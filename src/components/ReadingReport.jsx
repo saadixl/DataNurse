@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { targetFor, meetsTarget, readingScoreClass, numericFields, getFieldValue, formatFieldValue } from '../definitions'
 import { dayKey } from '../medications'
+import { useScrollLock } from '../hooks/useScroll'
 import { ReadingChart } from './LazyCharts'
 import { formatTime, formatDayKey } from '../utils/format'
 
@@ -28,6 +29,7 @@ export function ReadingReport({ definition, readings, rangeDays, onClose }) {
   const first = sorted[sorted.length - 1]
   const last = sorted[0]
 
+  useScrollLock()
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)

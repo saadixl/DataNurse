@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
-import { readingScoreClass, definitionTag, readingDefinitionId, getFieldValue, formatFieldValue } from '../definitions'
+import { readingScoreClass, readingDefinitionId, getFieldValue, formatFieldValue } from '../definitions'
+import { EditIcon, TrashIcon } from './icons'
 import { formatTime, formatShortDate } from '../utils/format'
 
 function ReadingValue({ reading, definition }) {
@@ -20,7 +21,7 @@ function ReadingValue({ reading, definition }) {
           <span key={p.field.key}>
             {separator}
             {p.field.type === 'select'
-              ? <span className="compact-meal">{p.text}</span>
+              ? <span className="reading-choice">{p.text}</span>
               : <>{p.text}{p.field.unit && !sameUnitAsNext ? <> <span className="reading-unit">{p.field.unit}</span></> : null}</>}
           </span>
         )
@@ -29,7 +30,7 @@ function ReadingValue({ reading, definition }) {
   )
 }
 
-const READINGS_PAGE = 50
+const READINGS_PAGE = 25
 
 // Text a reading can be found by: its type, every field value and its notes.
 function readingSearchText(reading, definition) {
@@ -76,9 +77,9 @@ export function ReadingsCard({ readings, definitionById, onDelete, onEdit, empty
   return (
     <div className="readings-card">
       <div className="readings-header">
-        <h3>Recent Readings</h3>
+        <h2>{table ? 'All readings' : 'History'}</h2>
         <span className="readings-count">
-          {filtering ? `${matching.length} of ${readings.length}` : readings.length} entries
+          {filtering ? `${matching.length} of ${readings.length}` : readings.length} {readings.length === 1 ? 'entry' : 'entries'}
         </span>
       </div>
       {readings.length > 0 && (
@@ -108,7 +109,7 @@ export function ReadingsCard({ readings, definitionById, onDelete, onEdit, empty
           {filtering && <button type="button" className="btn-chip" onClick={clear}>Clear</button>}
         </div>
       )}
-      <div className={`readings-list ${table ? 'readings-list-table' : ''}`}>
+      <div className="readings-list">
         {readings.length === 0 ? (
           <div className="empty-state"><p>{emptyMessage}</p></div>
         ) : matching.length === 0 ? (
@@ -142,50 +143,36 @@ export function ReadingsCard({ readings, definitionById, onDelete, onEdit, empty
 
 function ReadingsTableHead() {
   return (
-    <div className="reading-item-compact reading-row-table reading-table-head">
+    <div className="reading-row reading-row-table reading-head" aria-hidden="true">
       <span>Type</span>
       <span>Reading</span>
-      <span className="reading-meta">
-        <span>Notes</span>
-        <span>When</span>
-      </span>
+      <span>Notes</span>
+      <span>When</span>
       <span />
     </div>
   )
 }
 
 function ReadingItem({ reading, definition, onDelete, onEdit, table }) {
-  const scoreClass = readingScoreClass(reading, definition)
+  const offTarget = readingScoreClass(reading, definition) === 'score-bad'
   return (
-    <div className={`reading-item-compact ${table ? 'reading-row-table' : ''}`}>
-      <span
-        className="compact-tag"
-        style={definition?.color ? { background: `${definition.color}1f`, color: definition.color } : undefined}
-        title={definition?.name}
-      >
-        {definitionTag(definition)}
+    <div className={`reading-row ${table ? 'reading-row-table' : ''}`}>
+      {table && (
+        <span className="reading-type">
+          <span className="dot" style={{ background: definition?.color || 'var(--ink)' }} />
+          {definition?.name}
+        </span>
+      )}
+      <span className="reading-value">
+        <span className="reading-figure">{definition ? <ReadingValue reading={reading} definition={definition} /> : '—'}</span>
+        {offTarget && <span className="off-target">Off target</span>}
       </span>
-      <span className={`compact-value ${scoreClass}`}>
-        {definition ? <ReadingValue reading={reading} definition={definition} /> : '—'}
+      <span className="reading-notes" title={reading.notes || undefined}>{reading.notes}</span>
+      <span className="reading-date">{formatShortDate(reading.timestamp)}, {formatTime(reading.timestamp)}</span>
+      <span className="reading-actions">
+        <button type="button" className="icon-btn" onClick={() => onEdit(reading)} aria-label="Edit reading"><EditIcon /></button>
+        <button type="button" className="icon-btn icon-danger" onClick={() => onDelete(reading.id)} aria-label="Delete reading"><TrashIcon /></button>
       </span>
-      <span className="reading-meta">
-        {table
-          ? <span className="compact-notes" title={reading.notes || undefined}>{reading.notes || ''}</span>
-          : reading.notes && <span className="compact-notes" title={reading.notes}>{reading.notes}</span>}
-        <span className="compact-date">{formatShortDate(reading.timestamp)} {formatTime(reading.timestamp)}</span>
-      </span>
-      <div className="reading-actions-compact">
-        <button className="edit-btn" onClick={() => onEdit(reading)} aria-label="Edit reading">
-          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14.5 2.5a2.12 2.12 0 0 1 3 3L6 17l-4 1 1-4Z" />
-          </svg>
-        </button>
-        <button className="delete-btn" onClick={() => onDelete(reading.id)} aria-label="Delete reading">
-          &times;
-        </button>
-      </div>
     </div>
   )
 }
-
-/* ---------- Stats & charts ---------- */

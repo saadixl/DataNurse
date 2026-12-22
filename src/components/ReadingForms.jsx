@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { buildReading, getFieldValue, isDefinitionComplete } from '../definitions'
+import { Modal } from './Modal'
 import { toLocalDatetime, nowLocal } from '../utils/format'
 
 function fieldLabel(field) {
@@ -23,6 +24,7 @@ function FieldInput({ field, value, onChange }) {
     return (
       <input
         type="number"
+        inputMode="decimal"
         value={value ?? ''}
         onChange={e => onChange(e.target.value)}
         min={field.min}
@@ -53,12 +55,11 @@ function DefinitionFields({ definition, values, onChange }) {
   return fieldRows(definition.fields || []).map((row, i) => (
     <div className="form-row" key={i}>
       {row.map(f => (
-        <div className="form-group" key={f.key}>
-          <label>{fieldLabel(f)}</label>
+        <label className="form-group" key={f.key}>
+          <span className="field-label">{fieldLabel(f)}</span>
           <FieldInput field={f} value={values[f.key]} onChange={v => onChange(f.key, v)} />
-        </div>
+        </label>
       ))}
-      {row.length === 1 && <div className="form-group" />}
     </div>
   ))
 }
@@ -93,8 +94,7 @@ export function ReadingForm({ definition, onAdd }) {
   return (
     <form className="card" onSubmit={handleSubmit}>
       <div className="card-title">
-        <span className="dot" style={{ background: definition.color || 'var(--accent)' }} />
-        {definition.name}
+        Add {definition.name.toLowerCase()}
       </div>
       <DefinitionFields
         definition={definition}
@@ -102,40 +102,29 @@ export function ReadingForm({ definition, onAdd }) {
         onChange={(key, v) => setValues(prev => ({ ...prev, [key]: v }))}
       />
       <div className="form-row">
-        <div className="form-group">
-          <label>Date &amp; Time</label>
+        <label className="form-group">
+          <span className="field-label">Date &amp; Time</span>
           <input type="datetime-local" value={datetime} onChange={e => setDatetime(e.target.value)} />
-        </div>
-        <div className="form-group">
-          <label>Notes (optional)</label>
+        </label>
+        <label className="form-group">
+          <span className="field-label">Notes (optional)</span>
           <input type="text" placeholder="e.g. after a walk" value={notes} onChange={e => setNotes(e.target.value)} maxLength={100} />
-        </div>
+        </label>
       </div>
       <button type="submit" className="btn btn-primary" disabled={!canSubmit}>
-        {saving ? 'Saving...' : 'Save Reading'}
+        {saving ? 'Saving…' : 'Save reading'}
       </button>
     </form>
   )
 }
 
 // Add a reading of any type without opening its page first.
-export function QuickAddModal({ definitions, onAdd, onClose }) {
-  const [typeId, setTypeId] = useState(definitions[0]?.id)
+export function QuickAddModal({ definitions, initialId, onAdd, onClose }) {
+  const [typeId, setTypeId] = useState(initialId || definitions[0]?.id)
   const definition = definitions.find(d => d.id === typeId) || definitions[0]
 
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content quick-add" onClick={e => e.stopPropagation()} role="dialog" aria-label="Add a reading">
-        <div className="modal-header">
-          <h3>Add a reading</h3>
-          <button className="modal-close" onClick={onClose} aria-label="Close">&times;</button>
-        </div>
+    <Modal title="Add a reading" onClose={onClose}>
         <div className="quick-add-types" role="radiogroup" aria-label="Reading type">
           {definitions.map(d => (
             <button
@@ -162,8 +151,7 @@ export function QuickAddModal({ definitions, onAdd, onClose }) {
             }}
           />
         )}
-      </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -185,12 +173,7 @@ export function EditReadingModal({ reading, definition, onSave, onClose }) {
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>Edit {definition.name} Reading</h3>
-          <button className="modal-close" onClick={onClose}>&times;</button>
-        </div>
+    <Modal title={`Edit ${definition.name}`} onClose={onClose}>
         <form onSubmit={handleSubmit}>
           <DefinitionFields
             definition={definition}
@@ -198,24 +181,23 @@ export function EditReadingModal({ reading, definition, onSave, onClose }) {
             onChange={(key, v) => setValues(prev => ({ ...prev, [key]: v }))}
           />
           <div className="form-row">
-            <div className="form-group">
-              <label>Date &amp; Time</label>
+            <label className="form-group">
+              <span className="field-label">Date &amp; Time</span>
               <input type="datetime-local" value={datetime} onChange={e => setDatetime(e.target.value)} />
-            </div>
-            <div className="form-group">
-              <label>Notes (optional)</label>
+            </label>
+            <label className="form-group">
+              <span className="field-label">Notes (optional)</span>
               <input type="text" value={notes} onChange={e => setNotes(e.target.value)} maxLength={100} />
-            </div>
+            </label>
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-cancel" onClick={onClose}>Cancel</button>
             <button type="submit" className="btn btn-primary" disabled={saving || !isDefinitionComplete(definition, values)}>
-              {saving ? 'Saving...' : 'Save Changes'}
+              {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   )
 }
 
